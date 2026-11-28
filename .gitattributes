@@ -1,3 +1,2 @@
 # Git LFS 설정
 *.pptx filter=lfs diff=lfs merge=lfs -text
-4_예배PPT/주일/261129_세례식성찬식.pptx filter=lfs diff=lfs merge=lfs -text
