@@ -27,12 +27,6 @@ HYMN_DIR = REPO / "1_자료" / "찬송가"
 SECTION_DIR = REPO / "2_템플릿" / "섹션"
 
 
-def section_parts(arg) -> tuple:
-    """구조의 '섹션 세례식 258' → ('세례식', ['258']): 섹션 이름과 섹션 맨 앞에 부를 찬송 번호들."""
-    parts = (arg or "").split()
-    return (parts[0] if parts else None), parts[1:]
-
-
 def section_path(name: str, section_dir: Path) -> Path:
     return Path(section_dir) / f"섹션-{name}.pptx"
 
@@ -97,17 +91,12 @@ def check_inputs(items, theme_path, content: dict, hymn_dir: Path = HYMN_DIR, se
         else:
             problems.append(f"찬송 파일이 없습니다: {n} (찬송가는 번호, 찬양곡은 파일 경로를 적습니다)")
     for it in (it for it in items if it.kind == "섹션"):
-        name, nums = section_parts(it.arg)
-        if not name:
-            problems.append("구조의 '섹션'에는 이름을 적어야 합니다(예: 섹션 세례식 258)")
-            continue
-        if not section_path(name, section_dir).exists():
-            problems.append(f"섹션 템플릿이 없습니다: {section_path(name, section_dir)}")
-        for n in nums:
-            if not n.isdigit():
-                problems.append(f"구조의 '섹션 {it.arg}': 이름 뒤에는 찬송 번호만 적습니다")
-            elif hymn_path(int(n), hymn_dir) is None:
-                problems.append(f"찬송 {n}장 파일이 없습니다: {Path(hymn_dir) / f'새찬송가_{int(n):03d}장.ppt'}")
+        parts = (it.arg or "").split()
+        if len(parts) != 1:  # 예식에서 부르는 찬송(세례식 258장 등)은 섹션 템플릿 안에 들어 있다
+            problems.append(f"구조의 '섹션 {it.arg or ''}'에는 섹션 이름 하나만 적습니다(예: 섹션 세례식). "
+                            "예식 찬송은 섹션 템플릿 안에 넣습니다")
+        elif not section_path(parts[0], section_dir).exists():
+            problems.append(f"섹션 템플릿이 없습니다: {section_path(parts[0], section_dir)}")
     if kinds["준비찬양"] and not content.get("준비찬양"):
         problems.append("내용에 '준비찬양'이 없습니다")
     if kinds["준비찬양"]:
@@ -159,7 +148,7 @@ def _sections(items, content) -> list:
                 out.append((it, f"준비찬양 {k}", song))
             continue
         if it.kind == "섹션":
-            out.append((it, section_parts(it.arg)[0], None))
+            out.append((it, (it.arg or "").strip(), None))
             continue
         seen[it.kind] += 1
         out.append((it, f"{it.kind} {seen[it.kind]}" if total[it.kind] > 1 else it.kind, None))
@@ -221,9 +210,8 @@ def assemble(structure_path, theme_path, content: dict, out_path, hymn_dir: Path
                 srcs = [full]
                 if chorus:  # 후렴부터: 후렴 장 → 곡 전체
                     srcs.insert(0, str(extract_slides(Path(full), chorus, Path(tmp) / f"후렴_{k}.pptx")))
-            elif it.kind == "섹션":  # 찬송(있으면) → 섹션 템플릿 장
-                sec_name, nums = section_parts(it.arg)
-                srcs = [str(hymn_path(int(n), hymn_dir)) for n in nums] + [str(section_path(sec_name, section_dir))]
+            elif it.kind == "섹션":  # 섹션 템플릿 장을 통째로
+                srcs = [str(section_path(name, section_dir))]
             else:
                 continue
             pptxs = []
