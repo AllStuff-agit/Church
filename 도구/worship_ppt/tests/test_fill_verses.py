@@ -67,6 +67,15 @@ class FillVersesTest(unittest.TestCase):
         out = fill_verses(self.prs, self.sample, parse_reference("시 23:1"))
         self.assertEqual(self._text(out[0], "구절장"), "시편 23편")
 
+    def test_korean_word_wrap(self):
+        # 낱말 중간 줄바꿈 방지: 문단 단어 잘림 끄기 + 글자 한국어 지정
+        out = fill_verses(self.prs, self.sample, parse_reference("민수기 31:1-2"))
+        body = find_shape(self.prs.slides[out[1]], "구절본문")
+        A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+        for p in body.text_frame.paragraphs:
+            self.assertEqual(p._p.pPr.get("eaLnBrk"), "0")
+        self.assertTrue(all(r.get("lang") == "ko-KR" for r in body._element.iter(f"{A}rPr")))
+
 
 if __name__ == "__main__":
     unittest.main()

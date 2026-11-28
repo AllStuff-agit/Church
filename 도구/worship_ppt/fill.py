@@ -147,6 +147,18 @@ def split_verse(number: int, text: str, max_chars: int = VERSE_MAX_CHARS) -> lis
     return parts
 
 
+def korean_word_wrap(shape) -> None:
+    """한글을 낱말 단위로 줄바꿈하게 한다. 문단의 단어 잘림을 끄고 글자를 한국어로 지정해야 PowerPoint가 따른다
+    (둘 중 하나만으로는 그대로 낱말 중간에서 줄이 바뀜. 2026-11-29 PowerPoint로 확인)."""
+    for p in shape.text_frame.paragraphs:
+        ppr = p._p.get_or_add_pPr()
+        ppr.set("eaLnBrk", "0")
+        ppr.set("latinLnBrk", "0")
+    for el in shape._element.iter(f"{{{A}}}rPr", f"{{{A}}}endParaRPr"):
+        el.set("lang", "ko-KR")
+        el.set("altLang", "en-US")
+
+
 def fill_verses(prs, slide_index: int, passages: list, max_chars: int = VERSE_MAX_CHARS) -> list:
     """말씀구절 견본을 절(조각)마다 한 장씩 채운다. 견본 자신이 첫 장."""
     from sources import load_verses, verse_label  # 순환 import 피함
@@ -161,5 +173,7 @@ def fill_verses(prs, slide_index: int, passages: list, max_chars: int = VERSE_MA
     for idx, (chapter, piece) in zip(targets, pieces):
         s = prs.slides[idx]
         _set_text(find_shape(s, "구절장"), chapter)
-        _set_text(find_shape(s, "구절본문"), piece)
+        body = find_shape(s, "구절본문")
+        _set_text(body, piece)
+        korean_word_wrap(body)  # 테마 견본 글이 영어 지정·단어 잘림 허용이면 낱말 중간에서 줄이 바뀐다
     return targets
