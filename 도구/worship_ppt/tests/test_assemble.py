@@ -54,6 +54,34 @@ class AssembleTest(unittest.TestCase):
         probs = check_inputs(parse_structure(STRUCTURE), self.theme, bad, self.hymns)
         self.assertTrue(any("찬송 999장" in p for p in probs), probs)
 
+    def _structure_with_section(self, line: str) -> Path:
+        # 기본 구조에서 설교 뒤(두 번째 본문표지 다음)에 섹션 한 줄을 끼운 그 주 구조
+        lines = STRUCTURE.read_text(encoding="utf-8").splitlines()
+        at = [i for i, l in enumerate(lines) if l.strip() == "본문표지"][-1] + 1
+        f = self.dir / "구조.txt"
+        f.write_text("\n".join(lines[:at] + [line] + lines[at:]), encoding="utf-8")
+        return f
+
+    def test_section_inserted_with_hymn_first(self):
+        sec_dir = self.dir / "섹션"
+        sec_dir.mkdir()
+        _hymn(sec_dir / "섹션-세례식.pptx", 2)
+        _hymn(self.hymns / "새찬송가_258장.pptx", 1)
+        out = assemble(self._structure_with_section("섹션 세례식 258"), self.theme, self.content,
+                       self.dir / "sec.pptx", self.hymns, sec_dir)
+        prs = Presentation(str(out))
+        names = [n for n, _ in slides.sections(prs)]
+        self.assertEqual(names[names.index("본문표지 2") + 1], "세례식")
+        idx = dict(slides.sections(prs))["세례식"]
+        self.assertEqual([prs.slides[i].shapes[0].text_frame.text for i in idx],
+                         ["새찬송가_258장 1", "섹션-세례식 1", "섹션-세례식 2"])
+
+    def test_check_missing_section(self):
+        probs = check_inputs(parse_structure(self._structure_with_section("섹션 없는예식 999")), self.theme,
+                             self.content, self.hymns, self.dir)
+        self.assertTrue(any("섹션-없는예식.pptx" in p for p in probs), probs)
+        self.assertTrue(any("찬송 999장" in p for p in probs), probs)
+
     def test_song_in_hymn_slot(self):
         # 설교 후 찬송 자리에 찬송가 번호 대신 찬양곡 파일을 넣는 주
         content = dict(self.content, 찬송=[337, str(self.prep)])

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 THEME_KINDS = ("대기", "사도신경", "교독문", "참회기도", "본문표지", "말씀구절", "소식", "축도", "엔딩")
-INSERT_KINDS = ("준비찬양", "찬송")
+INSERT_KINDS = ("준비찬양", "찬송", "섹션")  # 섹션: 2_템플릿/섹션/섹션-이름.pptx를 통째로 끼움(세례식 등)
 
 
 class StructureError(Exception):
