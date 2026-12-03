@@ -54,7 +54,7 @@ def hymn_source(entry, hymn_dir: Path) -> Path | None:
 
 
 def check_inputs(items, theme_path, content: dict, hymn_dir: Path = HYMN_DIR, section_dir: Path = SECTION_DIR) -> list:
-    problems = validate_theme(Path(theme_path), [it.kind for it in items if it.kind in THEME_KINDS])
+    problems = validate_theme(Path(theme_path), [it.kind for it in items])
     kinds = Counter(it.kind for it in items)
     if kinds["교독문"]:
         try:

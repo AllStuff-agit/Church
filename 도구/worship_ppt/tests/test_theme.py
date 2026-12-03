@@ -29,6 +29,11 @@ class ThemeTest(unittest.TestCase):
         path = make_mini_theme(self.dir / "t.pptx", skip_kind="교독문")
         self.assertEqual(validate_theme(path, list(THEME_KINDS)), ["이 테마에는 교독문 슬라이드가 없습니다"])
 
+    def test_other_section_must_exist(self):
+        # 9종 밖의 이름은 테마에 같은 이름의 섹션이 있어야 한다. 끼우기 항목(찬송·섹션 등)은 보지 않는다
+        path = make_mini_theme(self.dir / "t.pptx")
+        self.assertEqual(validate_theme(path, ["대기", "축사", "찬송", "섹션"]), ["이 테마에는 축사 슬라이드가 없습니다"])
+
     def test_missing_box(self):
         path = make_mini_theme(self.dir / "t.pptx", rename=("구절장", "다른이름"))
         self.assertEqual(validate_theme(path, list(THEME_KINDS)), ["말씀구절 슬라이드에 '구절장' 상자가 없습니다"])

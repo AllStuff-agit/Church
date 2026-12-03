@@ -5,6 +5,7 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 import slides
+from structure import INSERT_KINDS
 
 REQUIRED_BOXES = {
     "대기": (), "사도신경": (), "참회기도": (), "소식": (), "축도": (), "엔딩": (),
@@ -46,14 +47,15 @@ def slide_with(prs, kind: str, box: str):
 
 
 def validate_theme(path: Path, kinds: list) -> list:
+    """끼우기 항목을 뺀 이름마다 테마에 그 섹션이 있는지, 9종이면 약속된 상자도 있는지 본다."""
     prs = Presentation(str(path))
     found = find_kind_slides(prs)
     problems = []
-    for kind in dict.fromkeys(k for k in kinds if k in REQUIRED_BOXES):
+    for kind in dict.fromkeys(k for k in kinds if k not in INSERT_KINDS):
         if kind not in found:
             problems.append(f"이 테마에는 {kind} 슬라이드가 없습니다")
             continue
-        for box in REQUIRED_BOXES[kind]:
+        for box in REQUIRED_BOXES.get(kind, ()):
             if slide_with(prs, kind, box) is None:
                 problems.append(f"{kind} 슬라이드에 '{box}' 상자가 없습니다")
         body = slide_with(prs, kind, "교독문본문") if kind == "교독문" else None

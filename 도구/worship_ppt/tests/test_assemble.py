@@ -74,6 +74,19 @@ class AssembleTest(unittest.TestCase):
         idx = dict(slides.sections(prs))["세례식"]
         self.assertEqual([prs.slides[i].shapes[0].text_frame.text for i in idx], ["섹션-세례식 1", "섹션-세례식 2"])
 
+    def test_theme_section_by_name(self):
+        # 테마에 더한 섹션(입당예배의 축사 등)은 구조에 이름만 적으면 그 섹션의 장들이 그대로 들어간다
+        prs = Presentation(str(self.theme))
+        secs = [(n, len(idx)) for n, idx in slides.sections(prs)]
+        for text in ("축사 첫째 분", "축사 둘째 분"):
+            find_shape(prs.slides[slides.duplicate_slide(prs, 0)], "표지글").text_frame.text = text
+        slides.set_sections(prs, secs + [("축사", 2)])
+        prs.save(str(self.theme))
+        out = assemble(self._structure_with_section("축사"), self.theme, self.content, self.dir / "o.pptx", self.hymns)
+        prs = Presentation(str(out))
+        idx = dict(slides.sections(prs))["축사"]
+        self.assertEqual([find_shape(prs.slides[i], "표지글").text_frame.text for i in idx], ["축사 첫째 분", "축사 둘째 분"])
+
     def test_check_section_line(self):
         probs = check_inputs(parse_structure(self._structure_with_section("섹션 없는예식")), self.theme,
                              self.content, self.hymns, self.dir)
