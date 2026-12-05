@@ -6,6 +6,7 @@
 """
 import argparse
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -226,6 +227,9 @@ def assemble(structure_path, theme_path, content: dict, out_path, hymn_dir: Path
 
 
 def main(argv=None):
+    if os.name == "nt" and os.environ.get("TEMP"):
+        # TMPDIR가 이스트소프트 폴더(…\ESTsoft\CreatorTemp)를 가리키면 그곳에 만든 변환 파일이 잠겨 조립이 멈춘다
+        tempfile.tempdir = os.environ["TEMP"]
     ap = argparse.ArgumentParser(description="예배 PPT 조립")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")

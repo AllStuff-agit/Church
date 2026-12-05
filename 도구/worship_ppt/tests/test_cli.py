@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,18 @@ class CliTest(unittest.TestCase):
         with redirect_stdout(out):
             assemble.main(["search", "주 품에 품으소서"])
         self.assertIn("BEST_MATCH:", out.getvalue())
+
+    @unittest.skipUnless(os.name == "nt", "Windows 전용")
+    def test_uses_windows_temp_not_tmpdir(self):
+        # 이 PC는 TMPDIR가 이스트소프트 폴더를 가리키고, 그곳에 만든 변환 파일이 잠겨 조립이 멈췄다
+        with tempfile.TemporaryDirectory() as d:
+            tmpdir, temp = Path(d) / "a", Path(d) / "b"
+            tmpdir.mkdir()
+            temp.mkdir()
+            with patch.dict(os.environ, {"TMPDIR": str(tmpdir), "TEMP": str(temp)}), \
+                    patch("tempfile.tempdir", None), redirect_stdout(io.StringIO()):
+                assemble.main(["search", "주 품에 품으소서"])
+                self.assertEqual(tempfile.gettempdir(), str(temp))
 
     def test_search_missing_exits_2(self):
         with redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as cm:
