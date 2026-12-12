@@ -93,6 +93,48 @@ class TistorySearchTests(unittest.TestCase):
 
         self.assertTrue(MODULE.is_password_protected_post(html))
 
+    def test_find_post_tries_lyrics_first(self):
+        # '꽃들도'(제목)는 첫 페이지 30개에 다른 곡만 나오고, 첫 가사로는 그 글 하나만 나왔다
+        pages = {
+            MODULE.build_site_search_url("이곳에 생명샘", BASE):
+                '<a href="/entry/이곳에-생명샘-솟아나-꽃들도-NWC-PPT-악보-가사">이곳에 생명샘 솟아나 꽃들도</a>',
+            MODULE.build_site_search_url("꽃들도", BASE):
+                '<a href="/entry/길가에-피어-있는-꽃들도-NWC-PPT-악보-가사">길가에 피어 있는 꽃들도</a>',
+        }
+
+        class Sess:
+            def get(self, url, timeout):
+                return type("R", (), {"text": pages.get(url, ""), "raise_for_status": lambda s: None})()
+
+        url = MODULE.find_post(Sess(), ["이곳에 생명샘", "꽃들도"], BASE)
+        self.assertEqual(url, f"{BASE}/entry/이곳에-생명샘-솟아나-꽃들도-NWC-PPT-악보-가사")
+        self.assertIsNone(MODULE.find_post(Sess(), ["없는가사"], BASE))
+
+
+class CheckPptFileTests(unittest.TestCase):
+    def _pptx(self, path, width_in):
+        from pptx import Presentation
+        from pptx.util import Inches
+        prs = Presentation()
+        prs.slide_width, prs.slide_height = Inches(width_in), Inches(7.5)
+        prs.save(str(path))
+        return path
+
+    def test_accepts_16_9_pptx(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(MODULE.check_ppt_file(self._pptx(Path(d) / "a", 13.333)), ".pptx")
+
+    def test_rejects_4_3_and_non_ppt(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(ValueError, "16:9"):
+                MODULE.check_ppt_file(self._pptx(Path(d) / "a", 10))
+            html = Path(d) / "b"
+            html.write_bytes(b"<html>login</html>")
+            with self.assertRaisesRegex(ValueError, "PPT"):
+                MODULE.check_ppt_file(html)
+
 
 if __name__ == "__main__":
     unittest.main()

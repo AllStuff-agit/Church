@@ -249,6 +249,12 @@ def main(argv=None):
     s.add_argument("제목")
     d = sub.add_parser("download", help="티스토리에서 16:9(_Wide) 곡 내려받기(없으면 종료 코드 2)")
     d.add_argument("제목")
+    d.add_argument("--가사", help="악보 첫 가사(먼저 이것으로 검색한다)")
+    fe = sub.add_parser("fetch", help="사용자가 고른 주소의 16:9 PPT를 검사해 찬양곡 폴더에 저장(문제 있으면 종료 코드 2)")
+    fe.add_argument("주소")
+    fe.add_argument("--제목", required=True, help="저장할 파일 이름(곡 제목)")
+    fe.add_argument("--참조", help="Referer로 보낼 글 주소(기본: 파일 주소의 사이트)")
+    fe.add_argument("--폴더", help="저장 폴더(기본: 1_자료/찬양곡). 고르기 전 후보는 작업 폴더에 받는다")
     t = sub.add_parser("check-theme", help="테마 템플릿 점검(문제 있으면 종료 코드 1)")
     t.add_argument("테마")
     t.add_argument("--구조", help="이 구조에 쓰이는 종류만 점검(기본: 9종 모두)")
@@ -273,9 +279,19 @@ def main(argv=None):
         print(f"BEST_MATCH: {found[0]['file']}")
         return
     if args.cmd == "download":
-        got = songs.tistory_download(args.제목, str(songs.SONG_DIR))
+        got = songs.tistory_download(args.제목, str(songs.SONG_DIR), lyrics=args.가사)
         if not got:
-            print(f"NOT_FOUND: 티스토리에 '{args.제목}' 16:9(_Wide) 파일이 없습니다. 직접 {songs.SONG_DIR}에 넣어 주세요.")
+            print(f"NOT_FOUND: 티스토리에 '{args.제목}' 16:9(_Wide) 파일이 없습니다. 구글 검색으로 후보를 찾아 사용자에게 고르게 하세요.")
+            sys.exit(2)
+        print(f"DOWNLOADED: {got}\nBEST_MATCH: {got}")
+        return
+    if args.cmd == "fetch":
+        try:
+            folder = Path(args.폴더) if args.폴더 else songs.SONG_DIR
+            folder.mkdir(parents=True, exist_ok=True)
+            got = songs.fetch_url(args.주소, args.제목, folder, referer=args.참조)
+        except ValueError as e:
+            print(f"FETCH_FAILED: {e}")
             sys.exit(2)
         print(f"DOWNLOADED: {got}\nBEST_MATCH: {got}")
         return

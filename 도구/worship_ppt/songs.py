@@ -169,9 +169,80 @@ def select_ppt_attachment(attachments: list[dict]) -> str | None:
     return candidates[0][-1]
 
 
-def tistory_download(title: str, folder: str) -> str | None:
+def find_post(sess, queries: list, base: str) -> str | None:
+    """검색어를 차례로 사이트 내부 검색해 처음 맞는 글 주소. 첫 가사를 먼저 준다:
+    글 제목이 첫 가사라서 정확하고, 곡 제목('꽃들도')은 첫 페이지 30개에 안 나올 수 있다."""
+    for q in [q for q in queries if q]:
+        r = sess.get(build_site_search_url(q, base), timeout=15)
+        r.raise_for_status()
+        url = choose_site_search_result(q, extract_site_search_candidates(r.text, base))
+        print(f"  티스토리 내부 검색: '{q}' → {unquote(url) if url else '없음'}")
+        if url:
+            return url
+    return None
+
+
+def check_ppt_file(path) -> str:
+    """받은 파일이 PPT이고 16:9인지 검사해 확장자('.ppt'/'.pptx')를 돌려준다. 아니면 ValueError."""
+    import shutil
+    import tempfile
+    import zipfile
+    from pptx import Presentation
+
+    path = Path(path)
+    head = path.read_bytes()[:8]
+    if head == bytes.fromhex("D0CF11E0A1B11AE1"):
+        ext = ".ppt"
+    elif head[:2] == b"PK" and zipfile.is_zipfile(path) and "ppt/presentation.xml" in zipfile.ZipFile(path).namelist():
+        ext = ".pptx"
+    else:
+        raise ValueError(f"PPT 파일이 아닙니다(앞부분: {head[:8]!r}). 로그인·안내 페이지를 받았을 수 있습니다.")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / f"검사{ext}"
+        shutil.copyfile(path, src)
+        if ext == ".ppt":
+            import insert
+            src = Path(insert.convert_to_pptx(str(src), tmp))
+        prs = Presentation(str(src))
+        ratio = prs.slide_width / prs.slide_height
+    if abs(ratio - 16 / 9) > 0.02:
+        raise ValueError(f"16:9가 아닙니다(가로:세로 = {ratio:.2f}, 16:9는 1.78)")
+    return ext
+
+
+def fetch_url(url: str, title: str, folder, referer: str | None = None) -> str:
+    """사용자가 고른 주소의 PPT를 받아 PPT·16:9를 검사한 뒤 folder/제목.확장자로 저장. 문제가 있으면 ValueError."""
+    import shutil
+    import tempfile
+    import requests
+
+    name = re.sub(r'[<>:"/\\|?*]', '_', title.strip())
+    with tempfile.TemporaryDirectory() as tmp:  # 받은 파일은 검사 전까지 빈 임시 폴더에만 둔다
+        raw = Path(tmp) / "받은파일"
+        try:
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36",
+                       "Referer": referer or f"{urlparse(url).scheme}://{urlparse(url).netloc}/"}
+            with requests.get(url, headers=headers, stream=True, timeout=30) as r:
+                r.raise_for_status()
+                with open(raw, "wb") as f:
+                    for chunk in r.iter_content(65536):
+                        f.write(chunk)
+                        if f.tell() > 200 * 1024 * 1024:
+                            raise ValueError("파일이 200 MB를 넘습니다")
+        except requests.RequestException as e:
+            raise ValueError(f"내려받기 실패: {e}") from e
+        ext = check_ppt_file(raw)
+        out = Path(folder) / f"{name}{ext}"
+        if out.exists():
+            raise ValueError(f"이미 같은 이름의 파일이 있습니다: {out}")
+        shutil.move(str(raw), str(out))
+    print(f"  저장: {out}  ({out.stat().st_size // 1024} KB)")
+    return str(out)
+
+
+def tistory_download(title: str, folder: str, lyrics: str | None = None) -> str | None:
     """
-    cwy0675.tistory.com 내부 검색으로 제목을 찾은 뒤 PPT 첨부파일을 다운로드.
+    cwy0675.tistory.com 내부 검색으로 첫 가사(있으면 먼저)·제목을 찾은 뒤 PPT 첨부파일을 다운로드.
     비밀번호 보호 포스트는 자동으로 0675 입력.
     첨부 목록에서는 16:9(_Wide) .ppt/.pptx만 선택한다.
     반환: 저장된 파일 경로 (실패 시 None)
@@ -193,17 +264,12 @@ def tistory_download(title: str, folder: str) -> str | None:
         'Chrome/120.0.0.0 Safari/537.36'
     )
 
-    # 1. cwy0675 티스토리 사이트 내부 검색
-    search_url = build_site_search_url(title, BASE)
-    print(f"  티스토리 내부 검색: '{title}'")
+    # 1. cwy0675 티스토리 사이트 내부 검색(첫 가사 → 제목)
     sess.headers['Accept-Language'] = 'ko-KR,ko;q=0.9'
-    r = sess.get(search_url, timeout=15)
-    r.raise_for_status()
-    candidates = extract_site_search_candidates(r.text, BASE)
-    post_url = choose_site_search_result(title, candidates)
+    post_url = find_post(sess, [lyrics, title], BASE)
 
     if not post_url:
-        print(f"  NOT_FOUND: 티스토리 내부 검색에서 '{title}' 검색 결과 없음 ({search_url})")
+        print(f"  NOT_FOUND: 티스토리 내부 검색에서 '{lyrics or ''}'·'{title}' 검색 결과 없음")
         return None
 
     print(f"  포스트: {post_url}")

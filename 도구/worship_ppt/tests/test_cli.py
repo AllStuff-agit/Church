@@ -43,6 +43,26 @@ class CliTest(unittest.TestCase):
             assemble.main(["download", "없는곡"])
         self.assertEqual(cm.exception.code, 2)
 
+    def test_download_passes_lyrics(self):
+        with patch("songs.tistory_download", return_value=None) as dl, redirect_stdout(io.StringIO()), \
+                self.assertRaises(SystemExit):
+            assemble.main(["download", "꽃들도", "--가사", "이곳에 생명샘"])
+        self.assertEqual(dl.call_args.kwargs["lyrics"], "이곳에 생명샘")
+
+    def test_fetch_rejects_bad_file_exits_2(self):
+        with patch("songs.fetch_url", side_effect=ValueError("PPT 파일이 아닙니다")), \
+                redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as cm:
+            assemble.main(["fetch", "https://example.com/x", "--제목", "곡"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("PPT 파일이 아닙니다", out.getvalue())
+
+    def test_fetch_candidate_folder(self):  # 고르기 전 후보는 찬양곡 폴더가 아니라 작업 폴더에 받는다
+        with tempfile.TemporaryDirectory() as d, patch("songs.fetch_url", return_value="x") as fu, \
+                redirect_stdout(io.StringIO()):
+            assemble.main(["fetch", "https://example.com/x", "--제목", "곡", "--폴더", str(Path(d) / "후보")])
+            self.assertEqual(fu.call_args.args[2], Path(d) / "후보")
+            self.assertTrue((Path(d) / "후보").is_dir())
+
     def test_build_exits_1_on_verify_problems(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "c.json"
