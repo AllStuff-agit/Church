@@ -155,6 +155,19 @@ class AssembleTest(unittest.TestCase):
         self.assertEqual(count["준비찬양 1"], 3)
         self.assertEqual(count["준비찬양 2"], 3)  # 후렴 1장 + 전체 2장
 
+    def test_song_pages(self):  # 악보에 없는 절은 빼고, 후렴 번호는 원본 장 번호
+        content = dict(self.content, 준비찬양=[{"파일": str(self.prep), "장": [1, 2], "후렴": [2]}])
+        out = assemble(STRUCTURE, self.theme, content, self.dir / "p.pptx", self.hymns)
+        prs = Presentation(str(out))
+        idx = dict(slides.sections(prs))["준비찬양 1"]
+        texts = [prs.slides[i].shapes[0].text_frame.text for i in idx]
+        self.assertEqual(texts, ["준비곡 2", "준비곡 1", "준비곡 2"])
+
+    def test_song_pages_out_of_range(self):
+        content = dict(self.content, 준비찬양=[{"파일": str(self.prep), "장": [1, 9]}])
+        probs = check_inputs(parse_structure(STRUCTURE), self.theme, content, self.hymns)
+        self.assertTrue(any("장 번호 9" in p for p in probs), probs)
+
     def test_chorus_out_of_range(self):
         content = dict(self.content, 준비찬양=[{"파일": str(self.prep), "후렴": [9]}])
         probs = check_inputs(parse_structure(STRUCTURE), self.theme, content, self.hymns)

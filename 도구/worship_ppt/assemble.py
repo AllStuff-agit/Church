@@ -102,24 +102,26 @@ def check_inputs(items, theme_path, content: dict, hymn_dir: Path = HYMN_DIR, se
         problems.append("내용에 '준비찬양'이 없습니다")
     if kinds["준비찬양"]:
         with tempfile.TemporaryDirectory() as tmp:
-            for path, chorus in song_entries(content):
+            for path, chorus, pages in song_entries(content):
                 if not path.exists():
                     problems.append(f"준비찬양 파일이 없습니다: {path}")
-                elif chorus:
+                elif chorus or pages:
                     import insert
                     n = len(Presentation(insert.convert_to_pptx(str(path), tmp)).slides)
-                    for k in chorus:
-                        if not 1 <= k <= n:
-                            problems.append(f"{path.name}: 후렴 장 번호 {k}이(가) 범위(1~{n}) 밖입니다")
+                    for label, nums in (("후렴 장", chorus), ("장", pages)):
+                        for k in nums or []:
+                            if not 1 <= k <= n:
+                                problems.append(f"{path.name}: {label} 번호 {k}이(가) 범위(1~{n}) 밖입니다")
     return problems
 
 
 def song_entries(content: dict) -> list:
-    """준비찬양 항목 → [(파일 경로, 후렴 장 번호 목록 또는 None)]. 항목은 경로 문자열 또는 {"파일":…, "후렴":[…]}."""
+    """준비찬양 항목 → [(파일 경로, 후렴 장 번호 또는 None, 쓸 장 번호 또는 None)].
+    항목은 경로 문자열 또는 {"파일":…, "후렴":[…], "장":[…]}. 번호는 모두 원본 파일 기준(1부터)."""
     out = []
     for e in content.get("준비찬양", []):
-        f, chorus = (e["파일"], e.get("후렴")) if isinstance(e, dict) else (e, None)
-        out.append((REPO / f if (REPO / f).exists() else Path(f), chorus))
+        f, chorus, pages = (e["파일"], e.get("후렴"), e.get("장")) if isinstance(e, dict) else (e, None, None)
+        out.append((REPO / f if (REPO / f).exists() else Path(f), chorus, pages))
     return out
 
 
@@ -206,9 +208,9 @@ def assemble(structure_path, theme_path, content: dict, out_path, hymn_dir: Path
             if it.kind == "찬송":
                 srcs = [str(hymn_source(next(hymns), hymn_dir))]
             elif it.kind == "준비찬양":
-                path, chorus = song
+                path, chorus, pages = song
                 full = rep.convert_to_pptx(str(path), tmp)
-                srcs = [full]
+                srcs = [str(extract_slides(Path(full), pages, Path(tmp) / f"곡_{k}.pptx")) if pages else full]
                 if chorus:  # 후렴부터: 후렴 장 → 곡 전체
                     srcs.insert(0, str(extract_slides(Path(full), chorus, Path(tmp) / f"후렴_{k}.pptx")))
             elif it.kind == "섹션":  # 섹션 템플릿 장을 통째로
